@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import '../models/temp_reading.dart';
 import 'notification_service.dart';
+import 'auth_service.dart';
 
 class MqttService extends ChangeNotifier {
   late MqttServerClient _client;
@@ -54,7 +55,7 @@ class MqttService extends ChangeNotifier {
   /// Solo se usan para inicializar la primera vez (si no hay nada guardado
   /// localmente todavía); si el usuario ya las editó desde Ajustes, se
   /// respeta lo guardado en el dispositivo.
-  Future<void> init({List<Map<String, String>>? heladerasSesion}) async {
+  Future<void> init({List<Map<String, dynamic>>? heladerasSesion}) async {
     await _loadHeladeras(heladerasSesion: heladerasSesion);
     // NOTA: ya no se hace fetch de /ultimos aca. HomeScreen ahora hace
     // su propia consulta independiente al abrirse, para no bloquear la
@@ -82,7 +83,9 @@ class MqttService extends ChangeNotifier {
   Future<void> _fetchUltimosValores() async {
     try {
       final uri = Uri.parse('$_apiBase/ultimos?farmacia=${AppConfig.mqttUser}');
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      final res = await http
+          .get(uri, headers: await AuthService().headersAutorizados())
+          .timeout(const Duration(seconds: 6));
       if (res.statusCode == 402) {
         final data = json.decode(res.body);
         marcarComoSuspendido(data['mensaje'] as String?);
@@ -142,10 +145,14 @@ class MqttService extends ChangeNotifier {
     try {
       final uri = Uri.parse(
           '$_apiBase/ultimo?farmacia=${AppConfig.mqttUser}&heladera=${_heladeras.first.id}');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await http
+          .get(uri, headers: await AuthService().headersAutorizados())
+          .timeout(const Duration(seconds: 8));
       if (res.statusCode == 402) {
         final data = json.decode(res.body);
         marcarComoSuspendido(data['mensaje'] as String?);
+      } else if (res.statusCode == 401) {
+        marcarComoSuspendido('Tu sesión venció. Cerrá sesión y volvé a ingresar con tu email y contraseña.');
       } else if (res.statusCode == 200) {
         limpiarSuspension();
       }
@@ -196,7 +203,7 @@ class MqttService extends ChangeNotifier {
 
   // ── Gestión de heladeras ──────────────────────────────
   Future<void> _loadHeladeras(
-      {List<Map<String, String>>? heladerasSesion}) async {
+      {List<Map<String, dynamic>>? heladerasSesion}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(AppConfig.prefKeyHeladeras);
@@ -206,7 +213,12 @@ class MqttService extends ChangeNotifier {
             .toList();
       } else if (heladerasSesion != null && heladerasSesion.isNotEmpty) {
         _heladeras = heladerasSesion
-            .map((h) => Heladera(id: h['id']!, nombre: h['nombre']!))
+            .map((h) => Heladera(
+                  id: h['id'] as String,
+                  nombre: h['nombre'] as String,
+                  tempMin: (h['temp_min'] as num?)?.toDouble() ?? 2.0,
+                  tempMax: (h['temp_max'] as num?)?.toDouble() ?? 8.0,
+                ))
             .toList();
         await _saveHeladeras();
       } else {
@@ -265,6 +277,32 @@ class MqttService extends ChangeNotifier {
       if (hs.heladera.id != id) return hs;
       return HeladeraState(
         heladera: hs.heladera.copyWith(nombre: nombre),
+        lastReading: hs.lastReading,
+        history: hs.history,
+        deviceStatus: hs.deviceStatus,
+        lastUpdate: hs.lastUpdate,
+        sensorOnline: hs.sensorOnline,
+      );
+    }).toList();
+    _setState(_state.copyWith(heladeras: newStates));
+  }
+
+  /// Actualiza el rango de temperatura local (cache) de una heladera.
+  /// No llama al backend — eso lo hace AuthService.actualizarRangoHeladera().
+  /// Se usa para reflejar el cambio en la UI apenas el servidor confirma OK.
+  Future<void> updateHeladeraRango(
+      String id, double tempMin, double tempMax) async {
+    _heladeras = _heladeras
+        .map((h) => h.id == id
+            ? h.copyWith(tempMin: tempMin, tempMax: tempMax)
+            : h)
+        .toList();
+    await _saveHeladeras();
+
+    final newStates = _state.heladeras.map((hs) {
+      if (hs.heladera.id != id) return hs;
+      return HeladeraState(
+        heladera: hs.heladera.copyWith(tempMin: tempMin, tempMax: tempMax),
         lastReading: hs.lastReading,
         history: hs.history,
         deviceStatus: hs.deviceStatus,
@@ -483,10 +521,12 @@ class MqttService extends ChangeNotifier {
   void _checkTempAlerts(TempReading reading, String heladeraId) {
     final h = _heladeras.firstWhere((h) => h.id == heladeraId,
         orElse: () => Heladera(id: heladeraId, nombre: heladeraId));
-    if (reading.isCritical) {
-      NotificationService().showTempAlert(reading.temperatura, h.nombre);
-    } else if (reading.isWarning) {
-      NotificationService().showWarningAlert(reading.temperatura, h.nombre);
+    if (reading.esCritica(h.tempMin, h.tempMax)) {
+      NotificationService()
+          .showTempAlert(reading.temperatura, h.nombre, h.tempMin, h.tempMax);
+    } else if (reading.esAdvertencia(h.tempMin, h.tempMax)) {
+      NotificationService()
+          .showWarningAlert(reading.temperatura, h.nombre, h.tempMax);
     }
   }
 

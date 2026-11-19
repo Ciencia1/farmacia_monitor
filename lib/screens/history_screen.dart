@@ -6,6 +6,7 @@ import 'package:mqtt_client/mqtt_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/temp_reading.dart';
 import '../services/mqtt_service.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import '../config.dart';
@@ -52,10 +53,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
         '$_apiBase/historial?farmacia=${AppConfig.mqttUser}'
         '&heladera=$heladeraId&horas=$_horas'
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 15));
+      final res = await http
+          .get(uri, headers: await AuthService().headersAutorizados())
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 402) {
         final data = json.decode(res.body);
         widget.mqtt.marcarComoSuspendido(data['mensaje'] as String?);
+        setState(() { _loading = false; });
+        return;
+      }
+      if (res.statusCode == 401) {
+        widget.mqtt.marcarComoSuspendido('Tu sesión venció. Cerrá sesión y volvé a ingresar con tu email y contraseña.');
         setState(() { _loading = false; });
         return;
       }
@@ -77,7 +85,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
       );
       Map<String, dynamic>? stats;
       try {
-        final sr = await http.get(statsUri).timeout(const Duration(seconds: 10));
+        final sr = await http
+            .get(statsUri, headers: await AuthService().headersAutorizados())
+            .timeout(const Duration(seconds: 10));
         if (sr.statusCode == 200) stats = json.decode(sr.body);
       } catch (_) {}
 
@@ -143,7 +153,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
         }
 
         final selectedId = _selectedHeladeraId ?? heladeras.first.heladera.id;
-        final events = _buildEvents(_readings);
+        final heladeraSeleccionada = heladeras
+            .firstWhere((h) => h.heladera.id == selectedId,
+                orElse: () => heladeras.first)
+            .heladera;
+        final events = _buildEvents(
+            _readings, heladeraSeleccionada.tempMin, heladeraSeleccionada.tempMax);
         final temps = _readings.map((r) => r.temperatura).toList();
 
         return ListView(
@@ -266,7 +281,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ? 'Sin conexión al servidor'
                               : 'Sin datos en las últimas 24 horas',
                           style: const TextStyle(color: AppTheme.textMuted)))
-                      : TempHistoryChart(readings: _readings),
+                      : TempHistoryChart(
+                          readings: _readings,
+                          tempMin: heladeraSeleccionada.tempMin,
+                          tempMax: heladeraSeleccionada.tempMax,
+                        ),
             ),
             const SizedBox(height: 12),
 
@@ -347,7 +366,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 color: AppTheme.textSecondary)),
                       ])))
                   : Column(
-                      children: events.map((e) => _EventRow(event: e)).toList(),
+                      children: events
+                          .map((e) => _EventRow(
+                              event: e, tempMax: heladeraSeleccionada.tempMax))
+                          .toList(),
                     ),
             ),
           ],
@@ -430,16 +452,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  List<_TempEvent> _buildEvents(List<TempReading> readings) {
+  List<_TempEvent> _buildEvents(
+      List<TempReading> readings, double tempMin, double tempMax) {
     final events = <_TempEvent>[];
     bool wasOut = false;
     for (final r in readings) {
-      if (r.isCritical && !wasOut) {
+      final critica = r.esCritica(tempMin, tempMax);
+      final advertencia = r.esAdvertencia(tempMin, tempMax);
+      if (critica && !wasOut) {
         events.add(_TempEvent(type: _EventType.outOfRange, reading: r));
         wasOut = true;
-      } else if (r.isWarning && !wasOut) {
+      } else if (advertencia && !wasOut) {
         events.add(_TempEvent(type: _EventType.warning, reading: r));
-      } else if (!r.isCritical && !r.isWarning && wasOut) {
+      } else if (!critica && !advertencia && wasOut) {
         events.add(_TempEvent(type: _EventType.stabilized, reading: r));
         wasOut = false;
       }
@@ -512,7 +537,8 @@ class _TempEvent {
 
 class _EventRow extends StatelessWidget {
   final _TempEvent event;
-  const _EventRow({super.key, required this.event});
+  final double tempMax;
+  const _EventRow({super.key, required this.event, required this.tempMax});
 
   @override
   Widget build(BuildContext context) {
@@ -524,7 +550,7 @@ class _EventRow extends StatelessWidget {
     switch (event.type) {
       case _EventType.outOfRange:
         color = AppTheme.tempDanger;
-        title = event.reading.temperatura > AppConfig.tempMax
+        title = event.reading.temperatura > tempMax
             ? 'Temperatura alta' : 'Temperatura baja';
         subtitle = 'Fuera de rango';
         icon = Icons.warning_rounded;

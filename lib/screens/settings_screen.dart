@@ -4,7 +4,7 @@ import 'package:mqtt_client/mqtt_client.dart';
 import '../config.dart';
 import '../models/temp_reading.dart';
 import '../services/mqtt_service.dart';
-import '../services/push_notification_service.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -58,12 +58,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _publicarMinutosAlertaMqtt(int minutos) {
     try {
-      final topic = 'farmacias/\${AppConfig.mqttUser}/config/alerta_minutos';
+      final topic = 'farmacias/${AppConfig.mqttUser}/config/alerta_minutos';
       final payload = MqttClientPayloadBuilder();
       payload.addString(minutos.toString());
       widget.mqtt.publishMessage(topic, payload);
     } catch (e) {
-      debugPrint('Error publicando minutos alerta: \$e');
+      debugPrint('Error publicando minutos alerta: $e');
     }
   }
 
@@ -344,13 +344,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       valueColor: isConnected
                           ? AppTheme.tempOk
                           : AppTheme.tempDanger),
-                  _InfoRow('Servidor', AppConfig.serverHost),
-                  _InfoRow(
-                    'FCM Token (temporal, debug)',
-                    PushNotificationService().token != null
-                        ? '${PushNotificationService().token!.substring(0, 30)}...'
-                        : 'AUN NO GENERADO',
-                  ),
                   _InfoRow('Heladeras activas', '${heladeras.length}',
                       isLast: true),
                 ],
@@ -392,6 +385,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: AppTheme.tempDanger,
               onTap: () => _confirmClearHistory(context),
             ),
+            const SizedBox(height: 8),
+            _ActionButton(
+              icon: Icons.lock_outline_rounded,
+              label: 'Cambiar contraseña',
+              onTap: () => _showCambiarPasswordDialog(context),
+            ),
             if (widget.onLogout != null) ...[
               const SizedBox(height: 8),
               _ActionButton(
@@ -405,7 +404,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             const Center(
               child: Text(
-                'Farmacia Monitor v1.0.0',
+                'Vigilancia Térmica v1.0.0',
                 style:
                     TextStyle(color: AppTheme.textMuted, fontSize: 11),
               ),
@@ -462,41 +461,149 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showEditDialog(BuildContext context, Heladera h) {
     final controller = TextEditingController(text: h.nombre);
+    final minController =
+        TextEditingController(text: h.tempMin.toStringAsFixed(1));
+    final maxController =
+        TextEditingController(text: h.tempMax.toStringAsFixed(1));
+    bool guardando = false;
+    String? error;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.bgCard,
-        title: const Text('Editar nombre',
-            style: TextStyle(color: AppTheme.textPrimary)),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: const TextStyle(color: AppTheme.textPrimary),
-          decoration: const InputDecoration(
-            enabledBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: AppTheme.border)),
-            focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: AppTheme.tempOk)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.bgCard,
+          title: const Text('Editar heladera',
+              style: TextStyle(color: AppTheme.textPrimary)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  labelStyle: TextStyle(color: AppTheme.textMuted),
+                  enabledBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.border)),
+                  focusedBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.tempOk)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Rango de temperatura permitido',
+                  style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: minController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true, signed: true),
+                      style: const TextStyle(color: AppTheme.textPrimary),
+                      decoration: const InputDecoration(
+                        labelText: 'Mín (°C)',
+                        labelStyle: TextStyle(color: AppTheme.textMuted),
+                        enabledBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(color: AppTheme.border)),
+                        focusedBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(color: AppTheme.tempCold)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextField(
+                      controller: maxController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true, signed: true),
+                      style: const TextStyle(color: AppTheme.textPrimary),
+                      decoration: const InputDecoration(
+                        labelText: 'Máx (°C)',
+                        labelStyle: TextStyle(color: AppTheme.textMuted),
+                        enabledBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(color: AppTheme.border)),
+                        focusedBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(color: AppTheme.tempDanger)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!,
+                    style:
+                        const TextStyle(color: AppTheme.tempDanger, fontSize: 12)),
+              ],
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: guardando ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancelar',
+                  style: TextStyle(color: AppTheme.textSecondary)),
+            ),
+            TextButton(
+              onPressed: guardando
+                  ? null
+                  : () async {
+                      final nombre = controller.text.trim();
+                      final min = double.tryParse(
+                          minController.text.trim().replaceAll(',', '.'));
+                      final max = double.tryParse(
+                          maxController.text.trim().replaceAll(',', '.'));
+
+                      if (nombre.isEmpty) {
+                        setDialogState(() => error = 'El nombre no puede estar vacío');
+                        return;
+                      }
+                      if (min == null || max == null) {
+                        setDialogState(() => error = 'Ingresá valores numéricos válidos');
+                        return;
+                      }
+                      if (min >= max) {
+                        setDialogState(
+                            () => error = 'El mínimo debe ser menor al máximo');
+                        return;
+                      }
+
+                      setDialogState(() { guardando = true; error = null; });
+
+                      // Nombre: solo cache local (como ya funcionaba antes)
+                      widget.mqtt.updateHeladeraName(h.id, nombre);
+
+                      // Rango: se guarda en el servidor, y solo si confirma
+                      // OK se actualiza localmente (para no desincronizar
+                      // la app con lo que realmente quedó guardado).
+                      try {
+                        await AuthService().actualizarRangoHeladera(
+                          heladeraId: h.id,
+                          tempMin: min,
+                          tempMax: max,
+                        );
+                        await widget.mqtt.updateHeladeraRango(h.id, min, max);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        setDialogState(() {
+                          guardando = false;
+                          error = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: guardando
+                  ? const SizedBox(
+                      width: 16, height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppTheme.tempOk))
+                  : const Text('Guardar',
+                      style: TextStyle(color: AppTheme.tempOk)),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar',
-                style: TextStyle(color: AppTheme.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () {
-              final nombre = controller.text.trim();
-              if (nombre.isNotEmpty) {
-                widget.mqtt.updateHeladeraName(h.id, nombre);
-                Navigator.pop(ctx);
-              }
-            },
-            child: const Text('Guardar',
-                style: TextStyle(color: AppTheme.tempOk)),
-          ),
-        ],
       ),
     );
   }
@@ -568,6 +675,156 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _showCambiarPasswordDialog(BuildContext context) {
+    final actualController = TextEditingController();
+    final nuevaController = TextEditingController();
+    final confirmarController = TextEditingController();
+    bool guardando = false;
+    bool verActual = false, verNueva = false;
+    String? error;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.bgCard,
+          title: const Text('Cambiar contraseña',
+              style: TextStyle(color: AppTheme.textPrimary)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: actualController,
+                obscureText: !verActual,
+                autofocus: true,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Contraseña actual',
+                  labelStyle: const TextStyle(color: AppTheme.textMuted),
+                  enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.border)),
+                  focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.tempOk)),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                        verActual ? Icons.visibility_off : Icons.visibility,
+                        color: AppTheme.textMuted, size: 18),
+                    onPressed: () =>
+                        setDialogState(() => verActual = !verActual),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nuevaController,
+                obscureText: !verNueva,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Contraseña nueva (mín. 8 caracteres)',
+                  labelStyle: const TextStyle(color: AppTheme.textMuted),
+                  enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.border)),
+                  focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.tempOk)),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                        verNueva ? Icons.visibility_off : Icons.visibility,
+                        color: AppTheme.textMuted, size: 18),
+                    onPressed: () =>
+                        setDialogState(() => verNueva = !verNueva),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: confirmarController,
+                obscureText: !verNueva,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: const InputDecoration(
+                  labelText: 'Repetir contraseña nueva',
+                  labelStyle: TextStyle(color: AppTheme.textMuted),
+                  enabledBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.border)),
+                  focusedBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.tempOk)),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!,
+                    style:
+                        const TextStyle(color: AppTheme.tempDanger, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: guardando ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancelar',
+                  style: TextStyle(color: AppTheme.textSecondary)),
+            ),
+            TextButton(
+              onPressed: guardando
+                  ? null
+                  : () async {
+                      final actual = actualController.text;
+                      final nueva = nuevaController.text;
+                      final confirmar = confirmarController.text;
+
+                      if (actual.isEmpty || nueva.isEmpty) {
+                        setDialogState(() => error = 'Completá todos los campos');
+                        return;
+                      }
+                      if (nueva.length < 8) {
+                        setDialogState(() =>
+                            error = 'La contraseña nueva debe tener al menos 8 caracteres');
+                        return;
+                      }
+                      if (nueva != confirmar) {
+                        setDialogState(
+                            () => error = 'Las contraseñas nuevas no coinciden');
+                        return;
+                      }
+
+                      setDialogState(() { guardando = true; error = null; });
+
+                      try {
+                        await AuthService().cambiarPassword(
+                          passwordActual: actual,
+                          passwordNueva: nueva,
+                        );
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Contraseña actualizada correctamente'),
+                              backgroundColor: AppTheme.bgCard,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          guardando = false;
+                          error = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: guardando
+                  ? const SizedBox(
+                      width: 16, height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppTheme.tempOk))
+                  : const Text('Guardar',
+                      style: TextStyle(color: AppTheme.tempOk)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _confirmLogout(BuildContext context) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -635,6 +892,10 @@ class _HeladeraRow extends StatelessWidget {
                     style: const TextStyle(
                         color: AppTheme.textPrimary, fontSize: 13)),
                 Text(heladera.id,
+                    style: const TextStyle(
+                        color: AppTheme.textMuted, fontSize: 10)),
+                Text(
+                    '${heladera.tempMin.toStringAsFixed(1)}°C – ${heladera.tempMax.toStringAsFixed(1)}°C',
                     style: const TextStyle(
                         color: AppTheme.textMuted, fontSize: 10)),
               ],
@@ -737,7 +998,7 @@ class _EmailRow extends StatelessWidget {
                   style: const TextStyle(
                       color: AppTheme.textSecondary, fontSize: 12),
                   decoration: const InputDecoration(
-                    hintText: 'farmacia@ejemplo.com',
+                    hintText: 'correo@ejemplo.com',
                     hintStyle: TextStyle(color: AppTheme.textMuted, fontSize: 12),
                     isDense: true, contentPadding: EdgeInsets.zero,
                     border: InputBorder.none,

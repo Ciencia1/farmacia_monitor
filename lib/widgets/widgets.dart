@@ -3,7 +3,6 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../models/temp_reading.dart';
 import '../theme/app_theme.dart';
-import '../config.dart';
 
 // ── Badge de conexión al broker ───────────────────────
 class ConnectionBadge extends StatelessWidget {
@@ -89,11 +88,15 @@ class StatCard extends StatelessWidget {
 class TempHistoryChart extends StatelessWidget {
   final List<TempReading> readings;
   final bool sensorOnline;
+  final double tempMin;
+  final double tempMax;
 
   const TempHistoryChart({
     super.key,
     required this.readings,
     this.sensorOnline = true,
+    this.tempMin = 2.0,
+    this.tempMax = 8.0,
   });
 
   @override
@@ -122,11 +125,11 @@ class TempHistoryChart extends StatelessWidget {
       final duracionFranja = duracionTotal / maxPuntos;
 
       double severidad(TempReading r) {
-        if (r.temperatura > AppConfig.tempMax) {
-          return r.temperatura - AppConfig.tempMax;
+        if (r.temperatura > tempMax) {
+          return r.temperatura - tempMax;
         }
-        if (r.temperatura < AppConfig.tempMin) {
-          return AppConfig.tempMin - r.temperatura;
+        if (r.temperatura < tempMin) {
+          return tempMin - r.temperatura;
         }
         return 0;
       }
@@ -156,12 +159,18 @@ class TempHistoryChart extends StatelessWidget {
         .map((e) => FlSpot(e.key.toDouble(), e.value.temperatura))
         .toList();
 
-    final minY =
-        (pts.map((r) => r.temperatura).reduce((a, b) => a < b ? a : b) - 1)
-            .clamp(-6.0, 0.0);
-    final maxY =
-        (pts.map((r) => r.temperatura).reduce((a, b) => a > b ? a : b) + 1)
-            .clamp(9.0, 16.0);
+    // Antes esto tenía límites fijos (-6°C a 16°C, clamp) pensados para el
+    // rango viejo de 2-8°C. Como ahora el rango varía por heladera y puede
+    // haber heladeras bajo cero o con máximos más altos, el eje se adapta
+    // dinámicamente: toma el mínimo/máximo entre los datos reales Y el
+    // rango configurado, así ninguna lectura queda cortada y las líneas
+    // de referencia (tempMin/tempMax) siempre se ven en pantalla.
+    final datosMin =
+        pts.map((r) => r.temperatura).reduce((a, b) => a < b ? a : b);
+    final datosMax =
+        pts.map((r) => r.temperatura).reduce((a, b) => a > b ? a : b);
+    final minY = (datosMin < tempMin ? datosMin : tempMin) - 1;
+    final maxY = (datosMax > tempMax ? datosMax : tempMax) + 1;
 
     // Color de la línea: gris si offline, verde si online
     final lineColor = sensorOnline ? AppTheme.tempOk : AppTheme.textMuted;
@@ -207,22 +216,22 @@ class TempHistoryChart extends StatelessWidget {
             ),
             extraLinesData: ExtraLinesData(horizontalLines: [
               HorizontalLine(
-                y: AppConfig.tempMax,
+                y: tempMax,
                 color: AppTheme.tempDanger.withOpacity(0.5),
                 strokeWidth: 1, dashArray: [6, 4],
                 label: HorizontalLineLabel(
                   show: true, alignment: Alignment.topRight,
-                  labelResolver: (_) => '8°C',
+                  labelResolver: (_) => '${tempMax.toStringAsFixed(0)}°C',
                   style: const TextStyle(color: AppTheme.tempDanger, fontSize: 10),
                 ),
               ),
               HorizontalLine(
-                y: AppConfig.tempMin,
+                y: tempMin,
                 color: AppTheme.tempCold.withOpacity(0.5),
                 strokeWidth: 1, dashArray: [6, 4],
                 label: HorizontalLineLabel(
                   show: true, alignment: Alignment.bottomRight,
-                  labelResolver: (_) => '2°C',
+                  labelResolver: (_) => '${tempMin.toStringAsFixed(0)}°C',
                   style: const TextStyle(color: AppTheme.tempCold, fontSize: 10),
                 ),
               ),
@@ -238,11 +247,10 @@ class TempHistoryChart extends StatelessWidget {
                   getDotPainter: (spot, _, __, ___) {
                     final temp = spot.y;
                     final c = sensorOnline
-                        ? AppTheme.tempColor(temp)
+                        ? AppTheme.tempColor(temp, tempMin, tempMax)
                         : AppTheme.textMuted;
                     final showDot = sensorOnline &&
-                        (temp < AppConfig.tempMin ||
-                            temp > AppConfig.tempWarnThreshold);
+                        (temp < tempMin || temp > (tempMax - 0.5));
                     return FlDotCirclePainter(
                       radius: showDot ? 4 : 0,
                       color: c,
@@ -278,7 +286,7 @@ class TempHistoryChart extends StatelessWidget {
                     '${s.y.toStringAsFixed(1)}°C\n',
                     TextStyle(
                         color: sensorOnline
-                            ? AppTheme.tempColor(s.y)
+                            ? AppTheme.tempColor(s.y, tempMin, tempMax)
                             : AppTheme.textMuted,
                         fontWeight: FontWeight.w600, fontSize: 13),
                     children: [

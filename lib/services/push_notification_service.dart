@@ -34,7 +34,7 @@ class PushNotificationService {
 
     FirebaseMessaging.onMessage.listen((message) {
       debugPrint('Push recibido (app abierta): ${message.notification?.title}');
-      final title = message.notification?.title ?? 'Farmacia Monitor';
+      final title = message.notification?.title ?? 'Vigilancia Térmica';
       final body = message.notification?.body ?? '';
       NotificationService().showGenericAlert(title, body);
     });
@@ -42,6 +42,22 @@ class PushNotificationService {
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       debugPrint('Push tocado (app en background): ${message.notification?.title}');
     });
+  }
+
+  /// Al cerrar sesion: suelta el token de Firebase de este celular y pide uno
+  /// nuevo, para que el proximo usuario que entre quede registrado con un token
+  /// distinto y no se sigan recibiendo las alertas de la cuenta anterior.
+  Future<void> soltarToken() async {
+    try {
+      await _fcm.deleteToken();
+    } catch (e) {
+      debugPrint('No se pudo borrar el token FCM: $e');
+    }
+    try {
+      _token = await _fcm.getToken();
+    } catch (e) {
+      _token = null;
+    }
   }
 
   void Function(String nuevoToken)? onTokenChanged;

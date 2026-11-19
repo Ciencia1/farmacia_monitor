@@ -4,16 +4,35 @@ import '../config.dart';
 class Heladera {
   final String id;
   final String nombre;
+  final double tempMin;
+  final double tempMax;
 
-  const Heladera({required this.id, required this.nombre});
+  const Heladera({
+    required this.id,
+    required this.nombre,
+    this.tempMin = 2.0,
+    this.tempMax = 8.0,
+  });
 
-  Heladera copyWith({String? nombre}) =>
-      Heladera(id: id, nombre: nombre ?? this.nombre);
+  Heladera copyWith({String? nombre, double? tempMin, double? tempMax}) =>
+      Heladera(
+        id: id,
+        nombre: nombre ?? this.nombre,
+        tempMin: tempMin ?? this.tempMin,
+        tempMax: tempMax ?? this.tempMax,
+      );
 
-  Map<String, dynamic> toJson() => {'id': id, 'nombre': nombre};
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'nombre': nombre, 'temp_min': tempMin, 'temp_max': tempMax};
 
-  factory Heladera.fromJson(Map<String, dynamic> map) =>
-      Heladera(id: map['id'] as String, nombre: map['nombre'] as String);
+  factory Heladera.fromJson(Map<String, dynamic> map) => Heladera(
+        id: map['id'] as String,
+        nombre: map['nombre'] as String,
+        // Fallback a 2.0/8.0 por si el backend todavía no manda el rango
+        // (sesión vieja guardada antes de este cambio, o dato faltante).
+        tempMin: (map['temp_min'] as num?)?.toDouble() ?? 2.0,
+        tempMax: (map['temp_max'] as num?)?.toDouble() ?? 8.0,
+      );
 
   String get topicTemperatura =>
       'farmacias/${AppConfig.mqttUser}/$id/temperatura';
@@ -59,13 +78,15 @@ class TempReading {
         cliente: map['cliente'] as String? ?? '',
       );
 
-  bool get isInRange =>
-      temperatura >= AppConfig.tempMin && temperatura <= AppConfig.tempMax;
-  bool get isWarning =>
-      temperatura > AppConfig.tempWarnThreshold &&
-      temperatura <= AppConfig.tempMax;
-  bool get isCritical =>
-      temperatura < AppConfig.tempMin || temperatura > AppConfig.tempMax;
+  // Antes usaban AppConfig.tempMin/tempMax (un único rango global).
+  // Ahora cada heladera tiene su propio rango, así que estos métodos lo
+  // reciben como parámetro en vez de leerlo de una variable global.
+  bool enRango(double min, double max) =>
+      temperatura >= min && temperatura <= max;
+  bool esAdvertencia(double min, double max) =>
+      temperatura > (max - 0.5) && temperatura <= max;
+  bool esCritica(double min, double max) =>
+      temperatura < min || temperatura > max;
 }
 
 enum BatteryLevel { ok, low, critical, unknown }

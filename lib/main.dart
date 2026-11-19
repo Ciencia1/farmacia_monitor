@@ -121,7 +121,7 @@ class _FarmaciaAppState extends State<FarmaciaApp> {
     }
 
     return MaterialApp(
-      title: 'Farmacia Monitor',
+      title: 'Vigilancia Térmica',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       home: home,

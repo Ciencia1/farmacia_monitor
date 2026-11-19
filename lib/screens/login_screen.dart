@@ -54,6 +54,104 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _mostrarOlvidePassword() {
+    final emailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    bool enviando = false;
+    String? mensaje;
+    bool esError = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.bgCard,
+          title: const Text('Restablecer contraseña',
+              style: TextStyle(color: AppTheme.textPrimary)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Ingresá tu email y te mandamos un link para elegir una '
+                'contraseña nueva.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                autofocus: true,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  labelStyle: TextStyle(color: AppTheme.textMuted),
+                  enabledBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.border)),
+                  focusedBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.tempOk)),
+                ),
+              ),
+              if (mensaje != null) ...[
+                const SizedBox(height: 10),
+                Text(mensaje!,
+                    style: TextStyle(
+                        color: esError
+                            ? AppTheme.tempDanger
+                            : AppTheme.tempOk,
+                        fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cerrar',
+                  style: TextStyle(color: AppTheme.textSecondary)),
+            ),
+            TextButton(
+              onPressed: enviando
+                  ? null
+                  : () async {
+                      final email = emailCtrl.text.trim();
+                      if (email.isEmpty || !email.contains('@')) {
+                        setDialogState(() {
+                          esError = true;
+                          mensaje = 'Ingresá un email válido';
+                        });
+                        return;
+                      }
+                      setDialogState(() { enviando = true; mensaje = null; });
+                      try {
+                        final resultado =
+                            await _authService.solicitarResetPassword(email);
+                        setDialogState(() {
+                          enviando = false;
+                          esError = false;
+                          mensaje = resultado;
+                        });
+                      } catch (e) {
+                        setDialogState(() {
+                          enviando = false;
+                          esError = true;
+                          mensaje = 'No se pudo conectar con el servidor';
+                        });
+                      }
+                    },
+              child: enviando
+                  ? const SizedBox(
+                      width: 16, height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppTheme.tempOk))
+                  : const Text('Enviar',
+                      style: TextStyle(color: AppTheme.tempOk)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -70,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     size: 64, color: AppTheme.tempOk),
                 const SizedBox(height: 16),
                 const Text(
-                  'Farmacia Monitor',
+                  'Vigilancia Térmica',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppTheme.textPrimary,
@@ -97,7 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   autocorrect: false,
                   style: const TextStyle(color: AppTheme.textPrimary),
                   decoration: _inputDecoration(
-                    hint: 'tu@farmacia.com',
+                    hint: 'tu@email.com',
                     icon: Icons.email_outlined,
                   ),
                   onSubmitted: (_) => _submit(),
@@ -126,6 +224,20 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _loading ? null : _mostrarOlvidePassword,
+                    style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 0),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    child: const Text('¿Olvidaste tu contraseña?',
+                        style:
+                            TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+                  ),
                 ),
 
                 if (_error != null) ...[

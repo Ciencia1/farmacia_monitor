@@ -55,27 +55,29 @@ class AppTheme {
         ),
       );
 
-  // Color de temperatura según valor
-  static Color tempColor(double temp) {
-    if (temp < 2.0) return tempCold;
-    if (temp <= 7.5) return tempOk;
-    if (temp <= 8.0) return tempWarn;
+  // Color de temperatura según valor.
+  // Antes tenía 2.0/7.5/8.0 fijos (pensados para el rango viejo de la
+  // farmacia entera). Ahora recibe el rango de la heladera puntual.
+  static Color tempColor(double temp, double tempMin, double tempMax) {
+    if (temp < tempMin) return tempCold;
+    if (temp <= tempMax - 0.5) return tempOk;
+    if (temp <= tempMax) return tempWarn;
     return tempDanger;
   }
 
   // Texto de estado según temperatura
-  static String tempStatus(double temp) {
-    if (temp < 2.0) return 'TEMPERATURA BAJA — ALERTA';
-    if (temp <= 7.5) return 'TEMPERATURA ÓPTIMA';
-    if (temp <= 8.0) return 'PRÓXIMO AL LÍMITE';
+  static String tempStatus(double temp, double tempMin, double tempMax) {
+    if (temp < tempMin) return 'TEMPERATURA BAJA — ALERTA';
+    if (temp <= tempMax - 0.5) return 'TEMPERATURA ÓPTIMA';
+    if (temp <= tempMax) return 'PRÓXIMO AL LÍMITE';
     return 'TEMPERATURA ALTA — ALERTA';
   }
 
   // Ícono de estado
-  static IconData tempIcon(double temp) {
-    if (temp < 2.0) return Icons.ac_unit_rounded;
-    if (temp <= 7.5) return Icons.check_circle_rounded;
-    if (temp <= 8.0) return Icons.warning_rounded;
+  static IconData tempIcon(double temp, double tempMin, double tempMax) {
+    if (temp < tempMin) return Icons.ac_unit_rounded;
+    if (temp <= tempMax - 0.5) return Icons.check_circle_rounded;
+    if (temp <= tempMax) return Icons.warning_rounded;
     return Icons.local_fire_department_rounded;
   }
 }

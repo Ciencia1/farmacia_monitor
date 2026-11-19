@@ -46,20 +46,21 @@ class NotificationService {
     return DateTime.now().difference(last).inMinutes >= minMinutes;
   }
 
-  Future<void> showTempAlert(double temp, String heladeraName) async {
-    final key = 'temp_${temp < AppConfig.tempMin ? "cold" : "hot"}_$heladeraName';
+  Future<void> showTempAlert(
+      double temp, String heladeraName, double tempMin, double tempMax) async {
+    final key = 'temp_${temp < tempMin ? "cold" : "hot"}_$heladeraName';
     if (!_canNotify(key)) return;
     _lastAlertTime[key] = DateTime.now();
 
-    final isCold = temp < AppConfig.tempMin;
+    final isCold = temp < tempMin;
     await _plugin.show(
       1,
       isCold
           ? '❄️ Temperatura baja — $heladeraName'
           : '🌡️ Temperatura alta — $heladeraName',
       isCold
-          ? 'La temperatura es ${temp.toStringAsFixed(1)}°C. Mínimo permitido: ${AppConfig.tempMin}°C.'
-          : 'La temperatura es ${temp.toStringAsFixed(1)}°C. Máximo permitido: ${AppConfig.tempMax}°C.',
+          ? 'La temperatura es ${temp.toStringAsFixed(1)}°C. Mínimo permitido: $tempMin°C.'
+          : 'La temperatura es ${temp.toStringAsFixed(1)}°C. Máximo permitido: $tempMax°C.',
       NotificationDetails(
         android: AndroidNotificationDetails(
           'farmacia_alerts', 'Alertas de Temperatura',
@@ -74,7 +75,8 @@ class NotificationService {
     );
   }
 
-  Future<void> showWarningAlert(double temp, String heladeraName) async {
+  Future<void> showWarningAlert(
+      double temp, String heladeraName, double tempMax) async {
     final key = 'warning_$heladeraName';
     if (!_canNotify(key, minMinutes: 10)) return;
     _lastAlertTime[key] = DateTime.now();
@@ -82,7 +84,7 @@ class NotificationService {
     await _plugin.show(
       2,
       '⚠️ Atención — $heladeraName',
-      'La temperatura es ${temp.toStringAsFixed(1)}°C, próxima al límite de ${AppConfig.tempMax}°C.',
+      'La temperatura es ${temp.toStringAsFixed(1)}°C, próxima al límite de $tempMax°C.',
       const NotificationDetails(
         android: AndroidNotificationDetails(
           'farmacia_alerts', 'Alertas de Temperatura',

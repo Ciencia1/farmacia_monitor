@@ -181,7 +181,7 @@ class _PinScreenState extends State<PinScreen> with SingleTickerProviderStateMix
             Text(
               widget.isSetup
                   ? 'Este PIN protege el acceso a la app'
-                  : 'Farmacia Monitor',
+                  : 'Vigilancia Térmica',
               style: const TextStyle(
                   color: AppTheme.textMuted, fontSize: 13),
             ),

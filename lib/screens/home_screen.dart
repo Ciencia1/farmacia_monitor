@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import '../models/temp_reading.dart';
 import '../services/mqtt_service.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../config.dart';
 
@@ -47,10 +48,16 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final uri =
           Uri.parse('$_apiBase/ultimos?farmacia=${AppConfig.mqttUser}');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      final res = await http
+          .get(uri, headers: await AuthService().headersAutorizados())
+          .timeout(const Duration(seconds: 8));
       if (res.statusCode == 402) {
         final data = json.decode(res.body);
         widget.mqtt.marcarComoSuspendido(data['mensaje'] as String?);
+        return;
+      }
+      if (res.statusCode == 401) {
+        widget.mqtt.marcarComoSuspendido('Tu sesión venció. Cerrá sesión y volvé a ingresar con tu email y contraseña.');
         return;
       }
       if (res.statusCode != 200) return;
@@ -140,24 +147,26 @@ class _HeladeraCard extends StatelessWidget {
     final temp = reading?.temperatura;
     final sensorOnline = heladeraState.sensorOnline;
     final deviceStatus = heladeraState.deviceStatus;
+    final tempMin = heladeraState.heladera.tempMin;
+    final tempMax = heladeraState.heladera.tempMax;
 
     // Si el sensor está offline mostramos estado especial
     final color = !sensorOnline
         ? AppTheme.textMuted
         : temp != null
-            ? AppTheme.tempColor(temp)
+            ? AppTheme.tempColor(temp, tempMin, tempMax)
             : AppTheme.textMuted;
 
     final statusText = !sensorOnline
         ? 'SIN SEÑAL'
         : temp != null
-            ? AppTheme.tempStatus(temp)
+            ? AppTheme.tempStatus(temp, tempMin, tempMax)
             : 'Sin datos';
 
     final icon = !sensorOnline
         ? Icons.wifi_off_rounded
         : temp != null
-            ? AppTheme.tempIcon(temp)
+            ? AppTheme.tempIcon(temp, tempMin, tempMax)
             : Icons.device_unknown;
 
     return Container(
