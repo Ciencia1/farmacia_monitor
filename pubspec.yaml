@@ -1,13 +1,15 @@
 name: farmacia_monitor
 description: Monitor de temperatura para farmacias
 publish_to: 'none'
-version: 1.0.0+3
+version: 1.0.0+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
 
   # MQTT
@@ -26,7 +28,7 @@ dependencies:
   shared_preferences: ^2.2.3
 
   # Formato de fechas
-  intl: ^0.19.0
+  intl: any
 
   # Íconos
   cupertino_icons: ^1.0.6

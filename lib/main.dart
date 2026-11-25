@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'config.dart';
 import 'models/temp_reading.dart';
@@ -124,6 +125,14 @@ class _FarmaciaAppState extends State<FarmaciaApp> {
       title: 'Vigilancia Térmica',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
+      // Calendario, meses y botones del sistema en español.
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       home: home,
     );
   }

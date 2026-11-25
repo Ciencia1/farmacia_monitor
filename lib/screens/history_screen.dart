@@ -29,7 +29,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _loading = false;
   String? _error;
   bool _enviandoReporte = false;
-  int _semanasReporte = 1;
+  DateTime _diaReporte = DateTime.now();  // dia elegido para el reporte por email
 
   static const String _apiBase = 'https://vigilanciatermica.duckdns.org';
 
@@ -124,7 +124,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       payload.addString(json.encode({
         'email': email,
         'heladera': heladeraId,
-        'semanas': _semanasReporte,
+        'fecha': DateFormat('yyyy-MM-dd').format(_diaReporte),
       }));
       widget.mqtt.publishMessage(
         'farmacias/${AppConfig.mqttUser}/config/reporte_ahora', payload);
@@ -379,7 +379,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   void _mostrarDialogoReporte(BuildContext ctx, String heladeraId) {
-    int semanas = _semanasReporte;
+    final ahora = DateTime.now();
+    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+    DateTime dia = DateTime(_diaReporte.year, _diaReporte.month, _diaReporte.day);
     showDialog(
       context: ctx,
       builder: (_) => StatefulBuilder(
@@ -391,44 +393,39 @@ class _HistoryScreenState extends State<HistoryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Período del reporte:',
+              const Text('Día del reporte:',
                   style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [1, 2, 3, 4].map((s) {
-                  final sel = semanas == s;
-                  return GestureDetector(
-                    onTap: () => setS(() => semanas = s),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: sel
-                            ? AppTheme.tempOk.withOpacity(0.15)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: sel
-                              ? AppTheme.tempOk.withOpacity(0.5)
-                              : AppTheme.border,
-                          width: 0.5,
-                        ),
-                      ),
-                      child: Text(
-                        s == 1 ? '1 sem' : '$s sem',
-                        style: TextStyle(
-                          color: sel
-                              ? AppTheme.tempOk : AppTheme.textSecondary,
-                          fontSize: 13,
-                          fontWeight: sel
-                              ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      ),
-                    ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final elegido = await showDatePicker(
+                    context: ctx2,
+                    initialDate: dia,
+                    firstDate: DateTime(hoy.year - 1, hoy.month, hoy.day),
+                    lastDate: hoy,
+                    helpText: 'Elegí el día del reporte',
+                    cancelText: 'Cancelar',
+                    confirmText: 'Aceptar',
                   );
-                }).toList(),
+                  if (elegido != null) setS(() => dia = elegido);
+                },
+                icon: const Icon(Icons.calendar_today,
+                    size: 16, color: AppTheme.tempOk),
+                label: Text(
+                  DateFormat('dd/MM/yyyy').format(dia),
+                  style: const TextStyle(
+                      color: AppTheme.tempOk,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: AppTheme.tempOk.withOpacity(0.5)),
+                ),
               ),
+              const SizedBox(height: 10),
+              const Text('Se envía el reporte de ese día, de 00:00 a 24:00.',
+                  style: TextStyle(
+                      color: AppTheme.textSecondary, fontSize: 11)),
             ],
           ),
           actions: [
@@ -439,7 +436,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
             TextButton(
               onPressed: () {
-                setState(() => _semanasReporte = semanas);
+                setState(() => _diaReporte = dia);
                 Navigator.pop(ctx2);
                 _solicitarReporte(heladeraId);
               },
