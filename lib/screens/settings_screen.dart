@@ -40,6 +40,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _emailDesconexionMin = prefs.getInt('email_desconexion_min') ?? 25;
       });
     }
+    // El servidor usa estos tiempos para avisar: se re-publican los ya elegidos.
+    _publicarMinutosAlertaMqtt(prefs.getInt('email_desconexion_min') ?? 25);
+    _publicarPushMinutosMqtt(prefs.getInt('push_desconexion_min') ?? 2);
   }
 
   Future<void> _guardarPushMinutos(int minutos) async {
@@ -47,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await prefs.setInt('push_desconexion_min', minutos);
     setState(() => _pushDesconexionMin = minutos);
     widget.mqtt.actualizarUmbralDesconexion(minutos);
+    _publicarPushMinutosMqtt(minutos);
   }
 
   Future<void> _guardarEmailMinutos(int minutos) async {
@@ -64,6 +68,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       widget.mqtt.publishMessage(topic, payload);
     } catch (e) {
       debugPrint('Error publicando minutos alerta: $e');
+    }
+  }
+
+  void _publicarPushMinutosMqtt(int minutos) {
+    try {
+      final topic = 'farmacias/${AppConfig.mqttUser}/config/alerta_push_minutos';
+      final payload = MqttClientPayloadBuilder();
+      payload.addString(minutos.toString());
+      widget.mqtt.publishMessage(topic, payload);
+    } catch (e) {
+      debugPrint('Error publicando minutos push: $e');
     }
   }
 
