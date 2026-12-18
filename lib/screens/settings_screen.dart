@@ -278,27 +278,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _emailController,
                     onSave: _guardarEmail,
                   ),
-                  _ToggleRow(
-                    label: 'Reporte PDF mensual',
-                    subtitle: 'Primer día de cada mes',
-                    value: _monthlyReportEnabled,
-                    onChanged: (v) =>
-                        setState(() => _monthlyReportEnabled = v),
-                  ),
-                  _ToggleRow(
-                    label: 'Alertas por email',
-                    subtitle: 'Temperatura fuera de rango',
-                    value: _emailAlertsEnabled,
-                    onChanged: (v) =>
-                        setState(() => _emailAlertsEnabled = v),
-                  ),
-                  _ToggleRow(
-                    label: 'Notificaciones push',
-                    subtitle: 'Alertas en el celular',
-                    value: _pushEnabled,
-                    onChanged: (v) => setState(() => _pushEnabled = v),
-                    isLast: true,
-                  ),
+                  // Interruptores ocultos (reporte mensual, alertas por email, push):
+                  // todavia no se guardan ni se mandan al servidor.
                 ],
               ),
             ),
